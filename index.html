@@ -1,0 +1,234 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>冷凍乾燥模型 Freeze-Drying Model</title>
+<style>
+:root{--bg:#eef6fb;--card:#fff;--ink:#122b3a;--muted:#5b7484;--acc:#0284c7;--acc2:#7c3aed;--line:#cfe3ef}
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,-apple-system,"Noto Sans TC",sans-serif;background:linear-gradient(160deg,#eef6fb,#e0f2fe 55%,#f5f3ff);color:var(--ink)}
+header{padding:22px 16px 8px;max-width:1080px;margin:auto}h1{margin:0;font-size:clamp(26px,6vw,42px)}h1 span{color:var(--acc);font-size:.55em;display:block;letter-spacing:.04em}
+.sub{color:var(--muted);line-height:1.6}.badge{display:inline-block;background:#e0f2fe;border:1px solid var(--line);border-radius:999px;padding:2px 10px;font-size:12px;margin-right:6px}
+main{max-width:1080px;margin:auto;padding:12px 16px 32px;display:grid;gap:14px}
+@media(min-width:860px){main{grid-template-columns:340px 1fr}.wide{grid-column:1/-1}}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px;box-shadow:0 4px 18px rgba(2,80,120,.07)}
+.card h2{margin:0 0 10px;font-size:18px}label{display:block;font-size:13px;color:var(--muted);margin:12px 0 4px}
+label b{float:right;color:var(--ink)}input[type=range]{width:100%;accent-color:var(--acc)}select{width:100%;padding:9px;border:1px solid var(--line);border-radius:10px;background:#fff;font-size:15px}
+canvas{width:100%;height:300px;display:block;background:#fbfdff;border:1px solid var(--line);border-radius:12px}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;margin-top:12px}
+.stat{background:#f0f9ff;border:1px solid var(--line);border-radius:12px;padding:10px}.stat small{color:var(--muted);display:block}.stat strong{font-size:20px}
+.meter{height:14px;background:#e2eef6;border-radius:99px;overflow:hidden}.meter i{display:block;height:100%;background:linear-gradient(90deg,#16a34a,#f59e0b,#dc2626);transition:width .3s}
+table{width:100%;border-collapse:collapse;font-size:14px}td,th{padding:7px 6px;border-bottom:1px solid var(--line);text-align:left}
+p,li{line-height:1.65}.note{font-size:13px;color:var(--muted)}footer{max-width:1080px;margin:auto;padding:0 16px 36px;color:var(--muted);font-size:13px;line-height:1.7}
+.warn{color:#b91c1c;font-weight:700}.ok{color:#15803d;font-weight:700}
+</style>
+</head>
+<body>
+<header>
+<h1>❄️ 冷凍乾燥模型<span>FREEZE-DRYING MODEL</span></h1>
+<p class="sub">一次乾燥（primary drying）時，冰在產品內部昇華，<b>昇華前緣（sublimation front）</b>由表面向內推進——這是一個 Stefan 型移動邊界問題。本頁以熱／質傳平衡求解前緣溫度與推進速度，預測乾燥時間與<b>塌陷（collapse）風險</b>如何隨棚板溫度與腔體壓力變化。</p>
+<span class="badge">教學示意模型</span><span class="badge">Stefan 移動邊界</span><span class="badge">塌陷風險</span>
+</header>
+<main>
+<section class="card">
+<h2>🎛️ 製程參數</h2>
+<label>產品類型（塌陷溫度 Tc）</label>
+<select id="product">
+<option value="-32">蔗糖溶液型 Tc ≈ −32 °C</option>
+<option value="-20" selected>咖啡／果汁型 Tc ≈ −20 °C</option>
+<option value="-12">蛋白質配方型 Tc ≈ −12 °C</option>
+<option value="-5">草莓／蔬果型 Tc ≈ −5 °C</option>
+</select>
+<label>棚板溫度 <b id="v-shelf"></b></label>
+<input type="range" id="shelf" min="-20" max="40" step="1" value="10">
+<label>腔體壓力 <b id="v-press"></b></label>
+<input type="range" id="press" min="3" max="120" step="1" value="15">
+<label>產品厚度 <b id="v-thick"></b></label>
+<input type="range" id="thick" min="3" max="30" step="1" value="12">
+<label>固形物含量 <b id="v-solids"></b></label>
+<input type="range" id="solids" min="2" max="40" step="1" value="12">
+<label>瓶／盤熱傳係數 Kv <b id="v-kv"></b></label>
+<input type="range" id="kv" min="5" max="60" step="1" value="20">
+<p class="note">示意參數：乾燥層質傳阻力 Rp 隨乾燥層厚度線性增加；熱由棚板經凍結層傳入。壓力過高會抬升前緣溫度、增加塌陷風險；壓力過低則熱傳變差（本模型以 Kv 固定近似，未含氣體傳導效應）。</p>
+</section>
+
+<section class="card">
+<h2>📈 昇華前緣推進與前緣溫度</h2>
+<canvas id="chart" width="720" height="300"></canvas>
+<div class="stats">
+<div class="stat"><small>一次乾燥時間</small><strong id="s-time">—</strong></div>
+<div class="stat"><small>最高前緣溫度</small><strong id="s-ti">—</strong></div>
+<div class="stat"><small>塌陷溫度 Tc</small><strong id="s-tc">—</strong></div>
+<div class="stat"><small>平均昇華通量</small><strong id="s-flux">—</strong></div>
+<div class="stat"><small>移除冰量</small><strong id="s-ice">—</strong></div>
+<div class="stat"><small>安全邊際 (Tc−Ti)</small><strong id="s-margin">—</strong></div>
+</div>
+<h2 style="margin-top:18px">⚠️ 塌陷風險 <span id="s-risk" style="color:var(--acc)"></span></h2>
+<div class="meter"><i id="meter" style="width:20%"></i></div>
+<p id="verdict" class="note"></p>
+</section>
+
+<section class="card wide">
+<h2>🌡️ 棚板溫度掃描（其餘參數不變）</h2>
+<table><thead><tr><th>棚板溫度</th><th>乾燥時間</th><th>最高前緣溫度</th><th>塌陷風險</th><th>判定</th></tr></thead>
+<tbody id="sweep"></tbody></table>
+<p class="note">典型設計原則：讓產品溫度維持在 Tc 以下約 2–5 °C，乾燥最快又不塌陷。棚板再熱，省下的時間有限、風險卻陡升。</p>
+</section>
+
+<section class="card wide">
+<h2>🔬 模型說明（教學模型）</h2>
+<ul>
+<li><b>移動邊界：</b>乾燥層厚度 s(t) 由 0 推進至產品厚度 L；ds/dt = ṁ/(ρ·w<sub>ice</sub>)，ṁ 為昇華質量通量。</li>
+<li><b>質傳：</b>ṁ = (p<sub>sat</sub>(T<sub>i</sub>) − P<sub>chamber</sub>) / R<sub>p</sub>(s)，R<sub>p</sub>=R<sub>p0</sub>+R<sub>p1</sub>·s（乾燥層越厚阻力越大）。</li>
+<li><b>熱傳：</b>q = (T<sub>shelf</sub> − T<sub>i</sub>) / (1/K<sub>v</sub> + (L−s)/k<sub>frozen</sub>)，且 q = ṁ·ΔH<sub>sub</sub>（ΔH<sub>sub</sub>≈2.84 MJ/kg）。</li>
+<li><b>求解：</b>每一步以二分法解熱／質平衡得前緣溫度 T<sub>i</sub>，再推進 s；p<sub>sat</sub> 用冰面 Magnus 公式。</li>
+<li><b>塌陷風險：</b>以 T<sub>i</sub> 相對 Tc 的 logistic 函數示意（T<sub>i</sub>=Tc 時 50%），非實際產品品質保證。</li>
+</ul>
+</section>
+</main>
+<footer>免責聲明：本網站為非營利教育用途，內容為教學示意模型，參數（Kv、Rp、Tc 等）均為近似示意值，不構成製藥、食品加工或設備操作建議；實際凍乾製程開發請以實驗量測（如產品溫度探針、壓力升測試）驗證並遵循相關規範。</footer>
+
+<script>
+"use strict";
+/* ---------- core model (pure functions) ---------- */
+var DH_SUB=2.84e6;        /* J/kg sublimation enthalpy */
+var K_FROZEN=1.6;         /* W/m/K frozen layer */
+var RHO=980;              /* kg/m3 product density示意 */
+function clamp(x,a,b){return Math.min(b,Math.max(a,x));}
+/* saturation vapour pressure over ice, Magnus form, Pa. T in °C */
+function iceVaporPressure(T){
+  return 611.2*Math.exp(22.46*T/(272.62+T));
+}
+function driedResistance(s,p){ /* Pa·m2·s/kg, grows with dried thickness s (m) */
+  var rp0=(p&&p.rp0!=null)?p.rp0:1.2e5;
+  var rp1=(p&&p.rp1!=null)?p.rp1:1.8e7;
+  return rp0+rp1*Math.max(0,s);
+}
+function heatCoeff(s,p){ /* W/m2/K shelf -> front through frozen layer */
+  var L=p.thickness, kv=p.kv||20;
+  var frozen=Math.max(0,L-s);
+  return 1/(1/kv+frozen/K_FROZEN);
+}
+/* solve front temperature Ti: U(Ts-Ti) = DH*(psat(Ti)-P)/Rp ; bisection */
+function solveFrontTemp(p,s){
+  var U=heatCoeff(s,p),Rp=driedResistance(s,p);
+  function f(Ti){return U*(p.shelfTemp-Ti)-DH_SUB*Math.max(0,iceVaporPressure(Ti)-p.pressure)/Rp;}
+  var lo=-80,hi=Math.max(p.shelfTemp,-1);
+  if(f(lo)<0)return lo;
+  if(f(hi)>0)return hi;
+  for(var i=0;i<80;i++){var mid=(lo+hi)/2;if(f(mid)>0)lo=mid;else hi=mid;}
+  return (lo+hi)/2;
+}
+function massFlux(p,s,Ti){
+  Ti=(Ti==null)?solveFrontTemp(p,s):Ti;
+  return Math.max(0,iceVaporPressure(Ti)-p.pressure)/driedResistance(s,p); /* kg/m2/s */
+}
+function frontVelocity(p,s){ /* m/s */
+  var icePerVol=RHO*(1-(p.solids||0.12))*0.92; /* kg ice per m3 product */
+  return massFlux(p,s)/icePerVol;
+}
+function collapseRisk(Ti,Tc){ /* 0..1 logistic示意 */
+  return 1/(1+Math.exp(-(Ti-Tc)/1.8));
+}
+/* integrate front from 0 to L; p {shelfTemp,pressure,thickness(m),solids,kv,collapseTemp} */
+function simulateDrying(p){
+  var L=p.thickness,s=0,t=0,hist=[{t:0,s:0,Ti:solveFrontTemp(p,0)}];
+  var maxTi=-Infinity,fluxSum=0,steps=0,guard=0;
+  while(s<L&&guard<200000){
+    guard++;
+    var Ti=solveFrontTemp(p,s);
+    if(Ti>maxTi)maxTi=Ti;
+    var v=frontVelocity(p,s);
+    if(v<=1e-12){break;}
+    var ds=Math.min(L-s,Math.max(L/400,v*60));   /* adaptive-ish fixed ds */
+    var dt=ds/v;t+=dt;s+=ds;fluxSum+=massFlux(p,s,Ti);steps++;
+    if(steps%4===0||s>=L)hist.push({t:t/3600,s:s,Ti:Ti});
+  }
+  var icePerArea=RHO*L*(1-(p.solids||0.12))*0.92; /* kg/m2 */
+  return{timeHours:t/3600,history:hist,maxTi:maxTi,
+    collapseRisk:collapseRisk(maxTi,p.collapseTemp!=null?p.collapseTemp:-20),
+    avgFlux:steps?fluxSum/steps:0,icePerArea:icePerArea,
+    finished:s>=L-1e-9,finalS:s};
+}
+function dryingTime(p){return simulateDrying(p).timeHours;}
+
+/* ---------- UI ---------- */
+var state={params:null,result:null};
+function $(id){return document.getElementById(id);}
+function readParams(){
+  return{shelfTemp:+$("shelf").value,pressure:+$("press").value,
+    thickness:+$("thick").value/1000,solids:+$("solids").value/100,
+    kv:+$("kv").value,collapseTemp:+$("product").value};
+}
+function render(){
+  var p=state.params=readParams();
+  $("v-shelf").textContent=p.shelfTemp+" °C";
+  $("v-press").textContent=p.pressure+" Pa";
+  $("v-thick").textContent=(p.thickness*1000)+" mm";
+  $("v-solids").textContent=(p.solids*100).toFixed(0)+" %";
+  $("v-kv").textContent=p.kv+" W/m²K";
+  var r=state.result=simulateDrying(p);
+  $("s-time").textContent=r.finished?r.timeHours.toFixed(1)+" 小時":"> 200 小時";
+  $("s-ti").textContent=r.maxTi.toFixed(1)+" °C";
+  $("s-tc").textContent=p.collapseTemp+" °C";
+  $("s-flux").textContent=(r.avgFlux*3600).toFixed(2)+" kg/m²·h";
+  $("s-ice").textContent=r.icePerArea.toFixed(1)+" kg/m²";
+  var margin=p.collapseTemp-r.maxTi;
+  $("s-margin").textContent=margin.toFixed(1)+" °C";
+  $("s-risk").textContent=(r.collapseRisk*100).toFixed(0)+" %";
+  $("meter").style.width=(r.collapseRisk*100)+"%";
+  $("verdict").innerHTML=r.collapseRisk<0.15?
+    '<span class="ok">安全區：</span>前緣溫度明顯低於 Tc，可考慮提高棚板溫度縮短週期。':
+    r.collapseRisk<0.5?
+    '<span class="ok">接近最佳點：</span>乾燥快且仍在 Tc 以下，注意批次變異的安全邊際。':
+    '<span class="warn">塌陷風險高：</span>前緣溫度已達／超過 Tc，乾燥層可能塌陷、收縮並包埋水分；請降低棚板溫度或腔體壓力。';
+  draw(r,p);
+  var rows="";
+  [-10,0,10,20,30].forEach(function(ts){
+    var q=Object.assign({},p,{shelfTemp:ts}),rr=simulateDrying(q);
+    rows+="<tr><td>"+ts+" °C</td><td>"+(rr.finished?rr.timeHours.toFixed(1)+" h":"—")+
+      "</td><td>"+rr.maxTi.toFixed(1)+" °C</td><td>"+(rr.collapseRisk*100).toFixed(0)+"%</td><td>"+
+      (rr.collapseRisk<0.5?"✓ 可接受":"⚠️ 塌陷風險")+"</td></tr>";
+  });
+  $("sweep").innerHTML=rows;
+}
+function draw(r,p){
+  var cv=$("chart");if(!cv||!cv.getContext)return;
+  var ctx=null;try{ctx=cv.getContext("2d");}catch(e){ctx=null;}if(!ctx)return;
+  var W=cv.width,H=cv.height,pad=44;ctx.clearRect(0,0,W,H);
+  var hist=r.history,tMax=Math.max(1,hist[hist.length-1].t);
+  function X(t){return pad+(W-pad-14)*t/tMax;}
+  function Ys(s){return H-34-(H-64)*(s/p.thickness);}
+  function Yt(T){return H-34-(H-64)*clamp((T+45)/60,0,1);}
+  ctx.strokeStyle="#cfe3ef";ctx.beginPath();
+  ctx.moveTo(pad,14);ctx.lineTo(pad,H-34);ctx.lineTo(W-14,H-34);ctx.stroke();
+  /* collapse temp dashed */
+  ctx.strokeStyle="#dc2626";ctx.setLineDash([5,4]);ctx.beginPath();
+  ctx.moveTo(pad,Yt(p.collapseTemp));ctx.lineTo(W-14,Yt(p.collapseTemp));ctx.stroke();ctx.setLineDash([]);
+  ctx.fillStyle="#dc2626";ctx.font="12px sans-serif";ctx.fillText("Tc "+p.collapseTemp+"°C",pad+4,Yt(p.collapseTemp)-4);
+  /* front position */
+  ctx.strokeStyle="#0284c7";ctx.lineWidth=2.5;ctx.beginPath();
+  hist.forEach(function(h,i){i?ctx.lineTo(X(h.t),Ys(h.s)):ctx.moveTo(X(h.t),Ys(h.s));});
+  ctx.stroke();
+  /* front temperature */
+  ctx.strokeStyle="#7c3aed";ctx.beginPath();
+  hist.forEach(function(h,i){i?ctx.lineTo(X(h.t),Yt(h.Ti)):ctx.moveTo(X(h.t),Yt(h.Ti));});
+  ctx.stroke();ctx.lineWidth=1;
+  ctx.fillStyle="#0284c7";ctx.fillText("乾燥層厚度 s(t)",pad+6,24);
+  ctx.fillStyle="#7c3aed";ctx.fillText("前緣溫度 Ti(t)",pad+130,24);
+  ctx.fillStyle="#5b7484";ctx.fillText("時間 → "+tMax.toFixed(1)+" h",W-110,H-12);
+}
+function init(){
+  ["product","shelf","press","thick","solids","kv"].forEach(function(id){
+    $(id).addEventListener("input",render);$(id).addEventListener("change",render);
+  });
+  render();
+}
+window.__app={iceVaporPressure:iceVaporPressure,driedResistance:driedResistance,
+ heatCoeff:heatCoeff,solveFrontTemp:solveFrontTemp,massFlux:massFlux,
+ frontVelocity:frontVelocity,collapseRisk:collapseRisk,simulateDrying:simulateDrying,
+ dryingTime:dryingTime,state:state};
+try{init();}catch(e){}
+</script>
+</body>
+</html>
